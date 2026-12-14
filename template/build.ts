@@ -10,7 +10,7 @@ interface TodayData {
     cinematheque: VenueData;
     musicBox: VenueData;
     filmForum: VenueData;
-    metrograph: VenueData;
+    ifc: VenueData;
   };
 }
 
@@ -135,10 +135,10 @@ function panelFilmForum(v: VenueData): string {
     </div>`);
 }
 
-function panelMetrograph(v: VenueData): string {
+function panelIFC(v: VenueData): string {
   return wrapPanel(`
-    <div style="font-family:'Playfair Display',serif;font-weight:900;font-style:italic;font-size:30px;letter-spacing:.01em;color:#f0ead9;line-height:1;">Metrograph</div>
-    <div style="font-family:'Oswald',sans-serif;font-weight:400;font-size:11px;letter-spacing:.22em;color:#b89a5e;text-transform:uppercase;margin-top:5px;">New York · 7 Ludlow</div>
+    <div style="font-family:'Archivo',sans-serif;font-weight:900;font-size:30px;letter-spacing:.02em;color:#f0ead9;line-height:1;">IFC CENTER</div>
+    <div style="font-family:'Oswald',sans-serif;font-weight:400;font-size:11px;letter-spacing:.22em;color:#b89a5e;text-transform:uppercase;margin-top:5px;">New York · 6th Ave</div>
     <div style="height:1px;background:linear-gradient(90deg,transparent,#caa24c,transparent);margin:11px 0;"></div>
     <div style="display:flex;flex-direction:column;">
       ${v.status === "open" ? showingsBlock(v.showings) : v.status === "dark" ? darkLine() : pendingSlate()}
@@ -248,7 +248,7 @@ const html = `<!DOCTYPE html>
       ${panelCinematheque(venues.cinematheque)}
       ${panelMusicBox(venues.musicBox)}
       ${panelFilmForum(venues.filmForum)}
-      ${panelMetrograph(venues.metrograph)}
+      ${panelIFC(venues.ifc)}
     </div>
 
     <!-- FACADE BASE -->
