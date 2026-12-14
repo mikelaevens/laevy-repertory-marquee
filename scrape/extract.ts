@@ -42,7 +42,7 @@ const UA =
 function looksLikeChallenge(status: number, html: string): boolean {
   return (
     status === 403 || status === 429 || status === 503 ||
-    /<title>\s*(Just a moment|Attention Required|Access denied)/i.test(html) ||
+    /<title>\s*(Just a moment|Attention Required|Access denied|Checking your browser)/i.test(html) ||
     /cf-chl-|challenge-form|cf_chl_opt/i.test(html)
   );
 }
