@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # lets the keepalive step stop GitHub auto-disabling this schedule
   pages: write
   id-token: write
 
@@ -67,3 +68,9 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # GitHub switches off scheduled workflows after 60 days without a commit.
+      # This re-enables the schedule via the API (no commits) so it never lapses.
+      - name: Keep the daily schedule alive
+        if: always()
+        uses: gautamkrishnar/keepalive-workflow@v2
