@@ -11,11 +11,14 @@ export async function scrapeMetrograph(date: Date): Promise<VenueData> {
     String(date.getMonth() + 1).padStart(2, "0"),
     String(date.getDate()).padStart(2, "0"),
   ].join("-"); // "2026-06-18" in local timezone
-  const html = await fetchPage(`https://metrograph.com/nyc/?date=${dateStr}`);
+  // Metrograph is behind Cloudflare, which often challenges GitHub's servers —
+  // fetchPage retries in a real headless Chrome when it sees a challenge page.
+  const html = await fetchPage(`https://metrograph.com/nyc/?date=${dateStr}`, { browserFallback: true });
   const $ = cheerio.load(html);
 
   const $dayGroup = $(`#calendar-list-day-${dateStr}`);
   if (!$dayGroup.length) {
+    console.warn(`  ⚠ Metrograph: no #calendar-list-day-${dateStr} in page (title: "${$("title").text().trim()}")`);
     return { key: "metrograph", status: "pending", showings: [] };
   }
 

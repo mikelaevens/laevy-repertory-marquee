@@ -1,85 +1,59 @@
 // Music Box Theatre — do312.com/venues/music-box-theatre
-// Events listed under day headers: "Today Jun 18" / "Tomorrow Jun 19" / "Sat Jun 20" etc.
-// We grab only the "Today" group (or match today's month+day explicitly).
-import * as cheerio from "cheerio";
+// Do312's venue page (redesigned late 2026) embeds its event list as a JS data
+// object in a <script> tag. Each event looks like:
+//   {id:…,type:"event",…,title:"Minotaur",permalink:"/events/2026/12/10/minotaur-tickets",
+//    …,begin_time:"2026-12-10T21:30:00",date_label:"Thu, Dec 10 | 3:30 pm",…}
+// The permalink carries the event's date; date_label carries the local start time.
+// One entry per screening, so repeated titles are merged into one row with several times.
 import { fetchPage, cleanTime, validateShowings } from "./extract.js";
 import type { VenueData, Showing } from "./types.js";
 
+const EVENT_RE =
+  /title:"((?:[^"\\]|\\.)*)",permalink:"\/events\/(\d{4})\/(\d{2})\/(\d{2})\/[^"]*"[\s\S]{0,600}?date_label:"([^"]*)"/g;
+
+// "Thu, Dec 10 | 3:30 pm" → "3:30";  "Thu, Dec 10 | 7 pm" → "7:00"
+function timeFromLabel(label: string): string {
+  const m = label.split("|").pop()!.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  if (!m) return "";
+  return cleanTime(`${m[1]}:${m[2] ?? "00"}`);
+}
+
+function unescapeJs(s: string): string {
+  return s
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\(.)/g, "$1");
+}
+
 export async function scrapeMusicBox(date: Date): Promise<VenueData> {
   const html = await fetchPage("https://do312.com/venues/music-box-theatre");
-  const $ = cheerio.load(html);
 
-  const monthShort = date.toLocaleString("en-US", { month: "short" }); // "Jun"
-  const day = date.getDate();
+  const y = String(date.getFullYear());
+  const mo = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
 
-  // Match "Today Jun 18" or just "Jun 18" in a heading
-  const todayPattern = new RegExp(`(?:Today\\s+)?${monthShort}\\s+${day}\\b`, "i");
+  const byTitle = new Map<string, string[]>();
+  let m: RegExpExecArray | null;
+  while ((m = EVENT_RE.exec(html))) {
+    const [, rawTitle, ey, em, ed, label] = m;
+    if (ey !== y || em !== mo || ed !== d) continue;
+    // Skip multi-day runs ("Dec 5 - Dec 24") — they aren't a single screening.
+    if (/\s-\s/.test(label.split("|")[0])) continue;
+    const title = unescapeJs(rawTitle).trim();
+    const time = timeFromLabel(label);
+    if (!title || !time) continue;
+    const times = byTitle.get(title) ?? [];
+    if (!times.includes(time)) times.push(time);
+    byTitle.set(title, times);
+  }
 
-  const showings: Showing[] = [];
-
-  // Do312 wraps each day in a section/div with a date heading
-  // Strategy: find the heading matching today, then collect sibling event elements until next heading
-
-  // Try to find today's heading element
-  let $todaySection: ReturnType<typeof $> | null = null;
-
-  $("[class*='date'], [class*='day-header'], h2, h3, h4, .listing-date, [class*='heading']").each((_, el) => {
-    if (todayPattern.test($(el).text()) && !$todaySection) {
-      $todaySection = $(el) as ReturnType<typeof $>;
-    }
+  const showings: Showing[] = [...byTitle].map(([title, times]) => {
+    const tag = /\b(35mm|70mm|16mm)\b/i.exec(title)?.[1] ?? "";
+    return { title: title.replace(/\s*\b(?:in\s+)?(35mm|70mm|16mm)\b/i, "").trim(), times, tag };
   });
 
-  if ($todaySection) {
-    // Collect event elements that follow this heading (siblings or children of parent)
-    const $heading = $todaySection as ReturnType<typeof $>;
-    const $parent = $heading.parent();
-
-    // Try: heading's container has event children
-    const $events = $parent.find("[class*='event'], [class*='show'], [class*='listing'], article");
-    if ($events.length > 0) {
-      $events.each((_, el) => {
-        const title = $(el).find("[class*='title'], h3, h4, a[href*='event'], strong").first().text().trim();
-        const timeEl = $(el).find("[class*='time'], [class*='start'], time").first().text().trim();
-        const timeMatch = timeEl.match(/\b(\d{1,2}:\d{2})/);
-        if (title && timeMatch) {
-          showings.push({ title, times: [cleanTime(timeMatch[0])], tag: "" });
-        }
-      });
-    }
-
-    // Fallback: walk next siblings of the heading
-    if (showings.length === 0) {
-      let $cur = $heading.next();
-      while ($cur.length) {
-        const text = $cur.text().trim();
-        // Stop at next date heading
-        if (/\b(Today|Tomorrow|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/i.test(text) &&
-            !todayPattern.test(text)) break;
-
-        const title = $cur.find("[class*='title'], h3, h4, strong, a").first().text().trim();
-        const timeMatch = text.match(/\b(\d{1,2}:\d{2})\s*(?:am|pm)?/i);
-        if (title && timeMatch) {
-          showings.push({ title, times: [cleanTime(timeMatch[0])], tag: "" });
-        }
-        $cur = $cur.next();
-      }
-    }
-  }
-
-  // Broad fallback: find any event whose surrounding text mentions today
   if (showings.length === 0) {
-    $("[class*='event'], article, [class*='show']").each((_, el) => {
-      const ctx = $(el).closest("[class*='day'], [class*='date-group']").text()
-                + $(el).parent().text();
-      if (!todayPattern.test(ctx)) return;
-      const title = $(el).find("[class*='title'], h3, h4, a, strong").first().text().trim();
-      const timeMatch = $(el).text().match(/\b(\d{1,2}:\d{2})\s*(?:am|pm)?/i);
-      if (title && timeMatch) {
-        showings.push({ title, times: [cleanTime(timeMatch[0])], tag: "" });
-      }
-    });
+    console.warn(`  ⚠ Music Box: no events for ${y}-${mo}-${d} in page (${html.length} bytes)`);
   }
-
   const valid = validateShowings(showings, "Music Box");
   return { key: "music_box", status: valid ? "open" : "pending", showings: valid ?? [] };
 }
