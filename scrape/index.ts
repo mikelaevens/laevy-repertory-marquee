@@ -4,7 +4,7 @@ import { scrapeVista } from "./vista.js";
 import { scrapeCinematheque } from "./cinematheque.js";
 import { scrapeMusicBox } from "./musicbox.js";
 import { scrapeFilmForum } from "./filmforum.js";
-import { scrapeMetrograph } from "./metrograph.js";
+import { scrapeIFC } from "./ifc.js";
 import type { VenueData } from "./types.js";
 
 const date = new Date();
@@ -61,18 +61,18 @@ async function safeScrape(
   }
 }
 
-const [newBeverly, vista, cinematheque, musicBox, filmForum, metrograph] =
+const [newBeverly, vista, cinematheque, musicBox, filmForum, ifc] =
   await Promise.all([
     safeScrape("new_beverly", scrapeNewBeverly),
     safeScrape("vista", scrapeVista),
     safeScrape("cinematheque", scrapeCinematheque),
     safeScrape("music_box", scrapeMusicBox),
     safeScrape("film_forum", scrapeFilmForum),
-    safeScrape("metrograph", scrapeMetrograph),
+    safeScrape("ifc", scrapeIFC),
   ]);
 
 // Fail loudly if every venue is pending — something is very wrong
-const allPending = [newBeverly, vista, cinematheque, musicBox, filmForum, metrograph]
+const allPending = [newBeverly, vista, cinematheque, musicBox, filmForum, ifc]
   .every(v => v.status === "pending");
 if (allPending) {
   console.error("✗ ALL venues returned pending — scrape step failed entirely");
@@ -82,7 +82,7 @@ if (allPending) {
 const output = {
   date: dateStr,
   dateLabel,
-  venues: { newBeverly, vista, cinematheque, musicBox, filmForum, metrograph },
+  venues: { newBeverly, vista, cinematheque, musicBox, filmForum, ifc },
 };
 
 mkdirSync("data", { recursive: true });
